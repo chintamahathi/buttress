@@ -16,6 +16,12 @@ from buttress.remediation.models import (
     VerificationResult,
     VerificationStatus,
 )
+from buttress.remediation.transformer import (
+    ImportTransformationResult,
+    SemanticImportTransformer,
+    SourceCodeTransformer,
+    SourceTransformationError,
+)
 
 __all__ = [
     "FileEdit",
@@ -29,4 +35,8 @@ __all__ = [
     "TransactionRecord",
     "VerificationResult",
     "VerificationStatus",
+    "SourceCodeTransformer",
+    "SemanticImportTransformer",
+    "SourceTransformationError",
+    "ImportTransformationResult",
 ]
