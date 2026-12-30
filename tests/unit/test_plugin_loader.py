@@ -284,3 +284,45 @@ def test_failed_plugin_execution_preserves_original_exception(tmp_path: Path) ->
     assert str(exc_info.value.__cause__) == "boom"
 
 
+def test_failed_plugin_base_exception_cleans_up_sys_modules(tmp_path: Path) -> None:
+    """BaseException failures (such as SystemExit) must also clean up sys.modules."""
+    plugin_file = tmp_path / "exit_plugin.py"
+    plugin_file.write_text("raise SystemExit(2)\n", encoding="utf-8")
+
+    loader = PluginLoader(project_root=tmp_path)
+    before = _plugin_module_entries()
+    with pytest.raises(SystemExit):
+        loader.load_file("exit_plugin.py")
+
+    after = _plugin_module_entries()
+    assert before == after, f"sys.modules leaked entries: {after - before}"
+
+
+def test_failed_plugin_reload_restores_previous_sys_modules_entry(tmp_path: Path) -> None:
+    """Reloading an edited plugin that fails must preserve the prior module entry."""
+    plugin_file = tmp_path / "reload_plugin.py"
+    plugin_file.write_text(
+        """from buttress.contracts.base import ContractBase
+
+class ReloadContract(ContractBase):
+    contract_type = "reload_rule"
+    def evaluate(self, graph, context=None):
+        return self.create_result(passed=True)
+""",
+        encoding="utf-8",
+    )
+
+    registry = ContractRegistry(discover_entrypoints=False)
+    loader = PluginLoader(registry=registry, project_root=tmp_path)
+    loader.load_file("reload_plugin.py")
+    module_name, original_module = next(
+        (name, mod)
+        for name, mod in sys.modules.items()
+        if name.startswith("_buttress_plugin_reload_plugin_")
+    )
+
+    plugin_file.write_text("raise RuntimeError('broken reload')\n", encoding="utf-8")
+    with pytest.raises(PluginLoadError, match="broken reload"):
+        loader.load_file("reload_plugin.py")
+
+    assert sys.modules.get(module_name) is original_module
